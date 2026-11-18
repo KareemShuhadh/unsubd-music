@@ -132,10 +132,36 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
                     val side = minOf(raw.width, raw.height)
                     val x = (raw.width - side) / 2
                     val y = (raw.height - side) / 2
-                    Bitmap.createScaledBitmap(
+                    val square = Bitmap.createScaledBitmap(
                         Bitmap.createBitmap(raw, x, y, side, side), size, size, true)
+                    roundLeftCorners(square, size / 4f)
                 }
             }.getOrNull()
+        }
+
+        /** Rounds the two left corners so the cover matches the widget shape. */
+        private fun roundLeftCorners(src: Bitmap, radius: Float): Bitmap {
+            val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(out)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            val rect = android.graphics.RectF(0f, 0f, src.width.toFloat(), src.height.toFloat())
+            val path = android.graphics.Path().apply {
+                addRoundRect(
+                    rect,
+                    floatArrayOf(
+                        radius, radius,  // top-left
+                        0f, 0f,          // top-right
+                        0f, 0f,          // bottom-right
+                        radius, radius,  // bottom-left
+                    ),
+                    android.graphics.Path.Direction.CW,
+                )
+            }
+            canvas.drawPath(path, paint)
+            paint.xfermode = android.graphics.PorterDuffXfermode(
+                android.graphics.PorterDuff.Mode.SRC_IN)
+            canvas.drawBitmap(src, 0f, 0f, paint)
+            return out
         }
     }
 
