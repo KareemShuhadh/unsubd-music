@@ -55,6 +55,7 @@ import com.unsubd.music.lyrics.LrcParser
 import com.unsubd.music.player.PlayerController
 import com.unsubd.music.ui.components.Cover
 import com.unsubd.music.ui.components.SeekBar
+import com.unsubd.music.ui.components.swipeDownToDismiss
 import com.unsubd.music.ui.theme.Bone
 import com.unsubd.music.ui.theme.Faint
 import com.unsubd.music.ui.theme.OliveBg
@@ -81,8 +82,26 @@ fun LyricsScreen(vm: MainViewModel, onClose: () -> Unit) {
     LaunchedEffect(song?.id) {
         lyrics = loadLyrics(song)
     }
+    val listState = rememberLazyListState()
+    // dragging the header zone always dismisses; dragging the lyrics list
+    // dismisses only once it is scrolled all the way back to the top
+    val headerPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        150.dp.toPx()
+    }
 
-    Column(Modifier.fillMaxSize().padding(top = 8.dp, bottom = 24.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .swipeDownToDismiss(
+                canDrag = { down ->
+                    down.y <= headerPx ||
+                        (listState.firstVisibleItemIndex == 0 &&
+                            listState.firstVisibleItemScrollOffset == 0)
+                },
+                onDismiss = onClose,
+            )
+            .padding(top = 8.dp, bottom = 24.dp),
+    ) {
         // collapsed header
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -125,11 +144,13 @@ fun LyricsScreen(vm: MainViewModel, onClose: () -> Unit) {
                     lines = l.lines,
                     positionMs = state.positionMs,
                     approximate = false,
+                    listState = listState,
                 )
                 is LyricsState.Plain -> LyricsList(
                     lines = LrcParser.estimated(l.lines, state.durationMs),
                     positionMs = state.positionMs,
                     approximate = true,
+                    listState = listState,
                 )
             }
         }
@@ -187,8 +208,12 @@ fun LyricsScreen(vm: MainViewModel, onClose: () -> Unit) {
 }
 
 @Composable
-private fun LyricsList(lines: List<LrcLine>, positionMs: Long, approximate: Boolean) {
-    val listState = rememberLazyListState()
+private fun LyricsList(
+    lines: List<LrcLine>,
+    positionMs: Long,
+    approximate: Boolean,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+) {
     val active = LrcParser.activeIndex(lines, positionMs)
     if (active >= 0) {
         LaunchedEffect(active) {

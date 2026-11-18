@@ -1,5 +1,6 @@
 package com.unsubd.music.ui.library
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +65,7 @@ import com.unsubd.music.ui.theme.TextWarm
 
 @Composable
 fun LibraryScreen(vm: MainViewModel, onOpenPlayer: () -> Unit) {
+    val context = LocalContext.current
     val songs by vm.songs.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val playerState by vm.playerState.collectAsStateWithLifecycle()
@@ -77,12 +80,21 @@ fun LibraryScreen(vm: MainViewModel, onOpenPlayer: () -> Unit) {
             playlists = playlists,
             onDismiss = { songToAdd = null },
             onSelect = { p ->
-                vm.addToPlaylist(p.id, song.id)
+                if (song.id in p.songIds) {
+                    Toast.makeText(context,
+                        "Already in \"${p.name}\"", Toast.LENGTH_SHORT).show()
+                } else {
+                    vm.addToPlaylist(p.id, song.id)
+                    Toast.makeText(context,
+                        "Added to \"${p.name}\"", Toast.LENGTH_SHORT).show()
+                }
                 songToAdd = null
             },
             onCreateNew = { name ->
                 val id = vm.createPlaylist(name)
                 vm.addToPlaylist(id, song.id)
+                Toast.makeText(context,
+                    "Added to new playlist \"$name\"", Toast.LENGTH_SHORT).show()
                 songToAdd = null
             },
         )

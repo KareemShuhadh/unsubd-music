@@ -51,6 +51,7 @@ import com.unsubd.music.data.asTimeText
 import com.unsubd.music.player.PlayerController
 import com.unsubd.music.ui.components.Cover
 import com.unsubd.music.ui.components.SeekBar
+import com.unsubd.music.ui.components.swipeDownToDismiss
 import com.unsubd.music.ui.theme.Bone
 import com.unsubd.music.ui.theme.Faint
 import com.unsubd.music.ui.theme.OliveBg
@@ -72,6 +73,7 @@ fun NowPlayingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .swipeDownToDismiss(onDismiss = onClose)
             .padding(horizontal = 28.dp)
             .padding(top = 8.dp, bottom = 24.dp),
     ) {
