@@ -1,0 +1,301 @@
+package com.unsubd.music.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.unsubd.music.MainActivity
+import com.unsubd.music.R
+import com.unsubd.music.data.PlaylistStore
+import com.unsubd.music.player.PlaybackService
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Home-screen widgets (big 4x2 and slim 4x1).
+ *
+ * The widgets are dumb RemoteViews; [PlaybackService] pushes a refresh on
+ * every track / play-state change, so they stay in sync even when the app
+ * UI is closed. Buttons send commands back through a MediaController —
+ * which also wakes the service if it is dead — and the last queue is
+ * persisted so "play" still works after a full restart.
+ */
+open class UnsubdWidgetProvider : AppWidgetProvider() {
+
+    companion object {
+        const val ACTION_TOGGLE = "com.unsubd.music.widget.TOGGLE"
+        const val ACTION_NEXT = "com.unsubd.music.widget.NEXT"
+        const val ACTION_PREVIOUS = "com.unsubd.music.widget.PREVIOUS"
+        const val ACTION_FAVORITE = "com.unsubd.music.widget.FAVORITE"
+
+        /** Called by PlaybackService whenever the player state changes. */
+        fun push(context: Context, songId: String, title: String, artist: String,
+                 playing: Boolean, artwork: Uri?) {
+            WidgetStore.saveNowPlaying(context, songId, title, artist, playing, artwork)
+            renderAll(context)
+        }
+
+        fun renderAll(context: Context) {
+            val mgr = AppWidgetManager.getInstance(context)
+            listOf(
+                ComponentName(context, UnsubdWidgetProvider::class.java)
+                    to R.layout.widget_player,
+                ComponentName(context, UnsubdWidgetSmallProvider::class.java)
+                    to R.layout.widget_player_small,
+            ).forEach { (component, layout) ->
+                val ids = mgr.getAppWidgetIds(component)
+                if (ids.isNotEmpty()) {
+                    val views = buildViews(context, layout)
+                    ids.forEach { mgr.updateAppWidget(it, views) }
+                }
+            }
+        }
+
+        private fun buildViews(context: Context, layout: Int): RemoteViews {
+            val views = RemoteViews(context.packageName, layout)
+            val np = WidgetStore.nowPlaying(context)
+
+            views.setTextViewText(R.id.widget_title, np.title.ifEmpty { "UNSUBD" })
+            views.setTextViewText(R.id.widget_artist,
+                np.artist.ifEmpty { "Not playing" })
+            views.setImageViewResource(
+                R.id.widget_toggle,
+                if (np.playing) R.drawable.ic_widget_pause
+                else R.drawable.ic_widget_play,
+            )
+
+            // heart reflects the shared favourites store
+            val favId = np.songId.toLongOrNull()
+            val isFav = favId != null &&
+                favId in PlaylistStore.get(context).favorites
+            views.setImageViewResource(
+                R.id.widget_heart,
+                if (isFav) R.drawable.ic_widget_heart_filled
+                else R.drawable.ic_widget_heart_outline,
+            )
+
+            val cover = loadCover(context, np.artworkUri)
+            if (cover != null) {
+                views.setImageViewBitmap(R.id.widget_cover, cover)
+            } else {
+                views.setImageViewResource(R.id.widget_cover,
+                    R.drawable.ic_launcher_foreground)
+            }
+
+            // tapping the cover or the texts opens the app
+            val openApp = PendingIntent.getActivity(
+                context, 0,
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            views.setOnClickPendingIntent(R.id.widget_cover, openApp)
+            views.setOnClickPendingIntent(R.id.widget_texts, openApp)
+
+            views.setOnClickPendingIntent(R.id.widget_toggle,
+                actionIntent(context, ACTION_TOGGLE, 1))
+            views.setOnClickPendingIntent(R.id.widget_next,
+                actionIntent(context, ACTION_NEXT, 2))
+            views.setOnClickPendingIntent(R.id.widget_prev,
+                actionIntent(context, ACTION_PREVIOUS, 3))
+            views.setOnClickPendingIntent(R.id.widget_heart,
+                actionIntent(context, ACTION_FAVORITE, 4))
+            return views
+        }
+
+        private fun actionIntent(context: Context, action: String, req: Int) =
+            PendingIntent.getBroadcast(
+                context, req,
+                Intent(action)
+                    .setComponent(ComponentName(context, UnsubdWidgetProvider::class.java)),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+        private fun loadCover(context: Context, uri: Uri?): Bitmap? {
+            uri ?: return null
+            return runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    val raw = BitmapFactory.decodeStream(input) ?: return null
+                    val size = 192
+                    val side = minOf(raw.width, raw.height)
+                    val x = (raw.width - side) / 2
+                    val y = (raw.height - side) / 2
+                    Bitmap.createScaledBitmap(
+                        Bitmap.createBitmap(raw, x, y, side, side), size, size, true)
+                }
+            }.getOrNull()
+        }
+    }
+
+    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        renderAll(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        when (intent.action) {
+            ACTION_TOGGLE -> WidgetBridge.toggle(context)
+            ACTION_NEXT -> WidgetBridge.next(context)
+            ACTION_PREVIOUS -> WidgetBridge.previous(context)
+            ACTION_FAVORITE -> {
+                val np = WidgetStore.nowPlaying(context)
+                np.songId.toLongOrNull()?.let { id ->
+                    PlaylistStore.get(context).toggleFavorite(id)
+                    renderAll(context)
+                }
+            }
+        }
+    }
+}
+
+/** Slim 4x1 variant — rendering and actions are shared with the big one. */
+class UnsubdWidgetSmallProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        UnsubdWidgetProvider.renderAll(context)
+    }
+}
+
+/** Persisted widget + queue state, so playback survives process death. */
+object WidgetStore {
+    private const val PREFS = "unsubd_widget"
+    private const val KEY_SONG_ID = "song_id"
+    private const val KEY_TITLE = "title"
+    private const val KEY_ARTIST = "artist"
+    private const val KEY_PLAYING = "playing"
+    private const val KEY_ART = "art"
+    private const val KEY_QUEUE = "queue"
+    private const val KEY_INDEX = "queue_index"
+    private const val KEY_POS = "queue_pos"
+
+    data class NowPlaying(val songId: String, val title: String, val artist: String,
+                          val playing: Boolean, val artworkUri: Uri?)
+    data class SavedItem(val mediaId: String, val uri: String, val title: String,
+                         val artist: String, val album: String, val art: String)
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun saveNowPlaying(context: Context, songId: String, title: String,
+                       artist: String, playing: Boolean, artwork: Uri?) {
+        prefs(context).edit()
+            .putString(KEY_SONG_ID, songId)
+            .putString(KEY_TITLE, title)
+            .putString(KEY_ARTIST, artist)
+            .putBoolean(KEY_PLAYING, playing)
+            .putString(KEY_ART, artwork?.toString())
+            .apply()
+    }
+
+    fun nowPlaying(context: Context): NowPlaying {
+        val p = prefs(context)
+        return NowPlaying(
+            songId = p.getString(KEY_SONG_ID, "") ?: "",
+            title = p.getString(KEY_TITLE, "") ?: "",
+            artist = p.getString(KEY_ARTIST, "") ?: "",
+            playing = p.getBoolean(KEY_PLAYING, false),
+            artworkUri = p.getString(KEY_ART, null)?.let(Uri::parse),
+        )
+    }
+
+    fun saveQueue(context: Context, items: List<SavedItem>, index: Int, positionMs: Long) {
+        val arr = JSONArray()
+        items.forEach {
+            arr.put(JSONObject()
+                .put("mediaId", it.mediaId)
+                .put("uri", it.uri).put("title", it.title).put("artist", it.artist)
+                .put("album", it.album).put("art", it.art))
+        }
+        prefs(context).edit()
+            .putString(KEY_QUEUE, arr.toString())
+            .putInt(KEY_INDEX, index)
+            .putLong(KEY_POS, positionMs)
+            .apply()
+    }
+
+    fun queue(context: Context): Triple<List<SavedItem>, Int, Long> {
+        val p = prefs(context)
+        val raw = p.getString(KEY_QUEUE, null) ?: return Triple(emptyList(), 0, 0L)
+        val items = runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                SavedItem(o.optString("mediaId", o.getString("uri")),
+                    o.getString("uri"), o.getString("title"),
+                    o.getString("artist"), o.getString("album"), o.getString("art"))
+            }
+        }.getOrDefault(emptyList())
+        return Triple(items, p.getInt(KEY_INDEX, 0), p.getLong(KEY_POS, 0L))
+    }
+}
+
+/**
+ * Sends widget button commands to the media session. Connecting a
+ * controller wakes PlaybackService if it is dead; when the player is
+ * empty (process was killed) the last queue is restored first.
+ */
+object WidgetBridge {
+
+    private var controller: MediaController? = null
+
+    fun toggle(context: Context) = withController(context) { c ->
+        if (c.mediaItemCount == 0) restore(c, context)
+        if (c.isPlaying) c.pause() else c.play()
+    }
+
+    fun next(context: Context) = withController(context) { c ->
+        c.seekToNextMediaItem()
+    }
+
+    fun previous(context: Context) = withController(context) { c ->
+        if (c.currentPosition > 3000) c.seekTo(0) else c.seekToPreviousMediaItem()
+    }
+
+    private fun restore(c: MediaController, context: Context) {
+        val (items, index, pos) = WidgetStore.queue(context)
+        if (items.isEmpty()) return
+        c.setMediaItems(
+            items.map {
+                MediaItem.Builder()
+                    .setMediaId(it.mediaId)
+                    .setUri(Uri.parse(it.uri))
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(it.title)
+                            .setArtist(it.artist)
+                            .setAlbumTitle(it.album)
+                            .setArtworkUri(it.art.takeIf { a -> a.isNotEmpty() }
+                                ?.let(Uri::parse))
+                            .build())
+                    .build()
+            },
+            index.coerceIn(0, items.lastIndex),
+            pos.coerceAtLeast(0L),
+        )
+        c.prepare()
+    }
+
+    private fun withController(context: Context, block: (MediaController) -> Unit) {
+        controller?.let { block(it); return }
+        val app = context.applicationContext
+        val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        val future = MediaController.Builder(app, token).buildAsync()
+        future.addListener({
+            runCatching {
+                controller = future.get()
+                controller?.let(block)
+            }
+        }, ContextCompat.getMainExecutor(app))
+    }
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Olive #4F5330 + Bone #EEE7D7 -->
+    <color name="bg">#FF11120A</color>
+    <color name="surface">#FF4F5330</color>
+    <color name="surface2">#FF6C7048</color>
+    <color name="bone">#FFEEE7D7</color>
+    <color name="text">#FFFAF9F2</color>
+    <color name="subtle">#FFCBCCB8</color>
+    <color name="faint">#FF92947A</color>
+</resources>

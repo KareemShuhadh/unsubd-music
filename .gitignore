@@ -1,0 +1,22 @@
+# ---- build artifacts ----
+*.apk
+app/.gradle/
+app/.kotlin/
+app/.android-build/
+app/build/
+app/app/build/
+app/local.properties
+app/shots/
+app/shots2/
+app/test-media/
+
+# ---- downloader runtime ----
+downloader/.venv/
+downloader/downloads/
+downloader/tools/
+__pycache__/
+*.pyc
+
+# ---- misc ----
+*.log
+.DS_Store
