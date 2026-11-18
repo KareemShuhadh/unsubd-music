@@ -29,11 +29,17 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +60,7 @@ import com.unsubd.music.ui.theme.OliveBg
 import com.unsubd.music.ui.theme.OliveSurface
 import com.unsubd.music.ui.theme.Subtle
 import com.unsubd.music.ui.theme.TextWarm
+import kotlinx.coroutines.launch
 
 @Composable
 fun PlaylistDetailScreen(
@@ -84,6 +91,8 @@ fun PlaylistDetailScreen(
         if (isFavorites) favorites.toList() else playlist!!.songIds
     val playlistSongs = songIds.mapNotNull { id -> songs.firstOrNull { it.id == id } }
     var confirmDelete by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     if (confirmDelete) {
         androidx.compose.material3.AlertDialog(
@@ -109,6 +118,7 @@ fun PlaylistDetailScreen(
         )
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
         // header
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -244,9 +254,33 @@ fun PlaylistDetailScreen(
                                         )
                                     },
                                     onClick = {
-                                        if (isFavorites) vm.toggleFavorite(song.id)
-                                        else vm.removeFromPlaylist(playlistId, song.id)
                                         menuOpen = false
+                                        if (isFavorites) {
+                                            vm.toggleFavorite(song.id)
+                                            scope.launch {
+                                                val res = snackbar.showSnackbar(
+                                                    "Removed from Favorites",
+                                                    actionLabel = "Undo",
+                                                    duration = SnackbarDuration.Short,
+                                                )
+                                                if (res == SnackbarResult.ActionPerformed) {
+                                                    vm.toggleFavorite(song.id)
+                                                }
+                                            }
+                                        } else {
+                                            vm.removeFromPlaylist(playlistId, song.id)
+                                            scope.launch {
+                                                val res = snackbar.showSnackbar(
+                                                    "Removed from \"$title\"",
+                                                    actionLabel = "Undo",
+                                                    duration = SnackbarDuration.Short,
+                                                )
+                                                if (res == SnackbarResult.ActionPerformed) {
+                                                    vm.addToPlaylistAt(
+                                                        playlistId, song.id, index)
+                                                }
+                                            }
+                                        }
                                     },
                                 )
                             }
@@ -255,5 +289,20 @@ fun PlaylistDetailScreen(
                 }
             }
         }
+    }
+
+    SnackbarHost(
+        hostState = snackbar,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 16.dp),
+    ) { data ->
+        Snackbar(
+            data,
+            containerColor = OliveSurface,
+            contentColor = TextWarm,
+            actionColor = Bone,
+        )
+    }
     }
 }

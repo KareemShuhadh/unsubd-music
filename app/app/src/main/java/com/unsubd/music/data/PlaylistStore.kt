@@ -74,6 +74,18 @@ class PlaylistStore(context: Context) {
         save()
     }
 
+    /** Re-inserts a song at its old position — used by the Undo snackbar. */
+    fun addToPlaylistAt(id: Long, songId: Long, index: Int) {
+        playlists = playlists.map {
+            if (it.id == id && songId !in it.songIds) {
+                val list = it.songIds.toMutableList()
+                list.add(index.coerceIn(0, list.size), songId)
+                it.copy(songIds = list)
+            } else it
+        }
+        save()
+    }
+
     fun removeFromPlaylist(id: Long, songId: Long) {
         playlists = playlists.map {
             if (it.id == id) it.copy(songIds = it.songIds - songId) else it

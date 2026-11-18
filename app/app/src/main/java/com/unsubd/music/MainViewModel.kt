@@ -79,6 +79,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addToPlaylist(playlistId: Long, songId: Long) =
         store.addToPlaylist(playlistId, songId)
 
+    fun addToPlaylistAt(playlistId: Long, songId: Long, index: Int) =
+        store.addToPlaylistAt(playlistId, songId, index)
+
     fun removeFromPlaylist(playlistId: Long, songId: Long) =
         store.removeFromPlaylist(playlistId, songId)
 
