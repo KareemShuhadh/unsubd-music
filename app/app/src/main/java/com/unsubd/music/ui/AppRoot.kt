@@ -4,14 +4,19 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,9 +40,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,17 +76,18 @@ import com.unsubd.music.ui.theme.OliveBg
 import com.unsubd.music.ui.theme.OliveSurface
 import com.unsubd.music.ui.theme.Subtle
 import com.unsubd.music.ui.theme.TextWarm
+import kotlinx.coroutines.launch
 
 object Routes {
     const val LIBRARY = "library"
     const val PLAYLISTS = "playlists"
     const val MORE = "more"
-    const val PLAYER = "player"
-    const val LYRICS = "lyrics"
-    const val QUEUE = "queue"
     const val PLAYLIST = "playlist/{playlistId}"
     fun playlist(id: Long) = "playlist/$id"
 }
+
+/** Pages of the full-screen player sheet that floats above the library. */
+enum class SheetPage { Player, Lyrics, Queue }
 
 private val mainRoutes = setOf(Routes.LIBRARY, Routes.PLAYLISTS, Routes.MORE)
 
@@ -97,7 +106,7 @@ private fun hasAudioPermission(context: Context): Boolean {
 @Composable
 fun AppRoot(vm: MainViewModel) {
     val context = LocalContext.current
-    var granted by remember { mutableStateOf(hasAudioPermission(context)) }
+    var granted by rememberSaveable { mutableStateOf(hasAudioPermission(context)) }
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -153,101 +162,170 @@ private fun AppNav(vm: MainViewModel) {
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
 
-    Scaffold(
-        containerColor = OliveBg,
-        bottomBar = {
-            if (route in mainRoutes) {
-                Column {
-                    if (playerState.current != null) {
-                        MiniPlayer(
-                            state = playerState,
-                            onOpenPlayer = { nav.navigate(Routes.PLAYER) },
-                            onToggle = PlayerController::toggle,
-                            onNext = PlayerController::next,
-                            onPrevious = PlayerController::previous,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+    // the player is an overlay sheet floating above the library (YTM-style),
+    // NOT a nav destination — so swiping it down reveals the library,
+    // mini player and bottom nav underneath
+    var sheetOpen by rememberSaveable { mutableStateOf(false) }
+    var sheetPage by rememberSaveable { mutableStateOf(SheetPage.Player) }
+    val openPlayer = {
+        sheetPage = SheetPage.Player
+        sheetOpen = true
+    }
+
+    BackHandler(enabled = sheetOpen) {
+        when (sheetPage) {
+            SheetPage.Player -> sheetOpen = false
+            else -> sheetPage = SheetPage.Player
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = OliveBg,
+            bottomBar = {
+                if (route in mainRoutes) {
+                    Column {
+                        if (playerState.current != null) {
+                            MiniPlayer(
+                                state = playerState,
+                                onOpenPlayer = openPlayer,
+                                onToggle = PlayerController::toggle,
+                                onNext = PlayerController::next,
+                                onPrevious = PlayerController::previous,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                            )
+                        }
+                        BottomNav(
+                            current = route,
+                            onSelect = { target ->
+                                nav.navigate(target) {
+                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
                         )
                     }
-                    BottomNav(
-                        current = route,
-                        onSelect = { target ->
-                            nav.navigate(target) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                }
+            },
+        ) { padding ->
+            NavHost(
+                navController = nav,
+                startDestination = Routes.LIBRARY,
+                modifier = Modifier.padding(padding),
+            ) {
+                val sheetEnter = slideInVertically(tween(340)) { it } + fadeIn(tween(340))
+                val sheetExit = slideOutVertically(tween(340)) { it } + fadeOut(tween(300))
+
+                composable(Routes.LIBRARY) {
+                    LibraryScreen(vm = vm, onOpenPlayer = openPlayer)
+                }
+                composable(Routes.PLAYLISTS) {
+                    PlaylistsScreen(
+                        vm = vm,
+                        onOpenPlaylist = { id -> nav.navigate(Routes.playlist(id)) },
+                    )
+                }
+                composable(Routes.MORE) {
+                    MoreScreen(vm = vm)
+                }
+                composable(
+                    Routes.PLAYLIST,
+                    arguments = listOf(navArgument("playlistId") { type = NavType.LongType }),
+                    enterTransition = { sheetEnter },
+                    exitTransition = { fadeOut(tween(250)) },
+                    popEnterTransition = { fadeIn(tween(250)) },
+                    popExitTransition = { sheetExit },
+                ) { entry ->
+                    PlaylistDetailScreen(
+                        vm = vm,
+                        playlistId = entry.arguments?.getLong("playlistId") ?: -1L,
+                        onClose = { nav.popBackStack() },
+                        onOpenPlayer = openPlayer,
                     )
                 }
             }
-        },
-    ) { padding ->
-        NavHost(
-            navController = nav,
-            startDestination = Routes.LIBRARY,
-            modifier = Modifier.padding(padding),
-        ) {
-            // player-stack screens rise from the bottom and sink back down
-            val sheetEnter = slideInVertically(tween(340)) { it } + fadeIn(tween(340))
-            val sheetExit = slideOutVertically(tween(340)) { it } + fadeOut(tween(300))
+        }
 
-            composable(Routes.LIBRARY) {
-                LibraryScreen(vm = vm, onOpenPlayer = { nav.navigate(Routes.PLAYER) })
+        // full-screen player sheet — covers everything incl. the bottom bar;
+        // dragging it down shows the library + mini player underneath.
+        // Plain if{} (not AnimatedVisibility) so every open is a FRESH
+        // composition — rapid open/swipe cycles can never inherit a
+        // stale off-screen drag offset from a previous close.
+        if (sheetOpen) {
+            PlayerSheet(
+                vm = vm,
+                page = sheetPage,
+                onPageChange = { sheetPage = it },
+                onClosed = {
+                    sheetOpen = false
+                    sheetPage = SheetPage.Player
+                },
+            )
+        }
+    }
+}
+
+/**
+ * Hosts the player sheet pages with a manual slide-up entrance and a
+ * slide-down exit for button closes. Swipe-to-dismiss closes instantly
+ * instead — the sheet has already animated itself off-screen by then.
+ */
+@Composable
+private fun PlayerSheet(
+    vm: MainViewModel,
+    page: SheetPage,
+    onPageChange: (SheetPage) -> Unit,
+    onClosed: () -> Unit,
+) {
+    val enter = remember { Animatable(1f) } // 1 = fully below the screen
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { enter.animateTo(0f, tween(340)) }
+
+    val requestClose: () -> Unit = {
+        if (!closing) {
+            closing = true
+            scope.launch {
+                enter.animateTo(1f, tween(300))
+                onClosed()
             }
-            composable(Routes.PLAYLISTS) {
-                PlaylistsScreen(
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { translationY = enter.value * size.height.toFloat() },
+    ) {
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                if (targetState == SheetPage.Player) {
+                    fadeIn(tween(250)) togetherWith fadeOut(tween(200))
+                } else {
+                    (slideInVertically(tween(300)) { it } + fadeIn(tween(300))) togetherWith
+                        fadeOut(tween(200))
+                }
+            },
+            label = "sheetPage",
+        ) { p ->
+            when (p) {
+                SheetPage.Player -> NowPlayingScreen(
                     vm = vm,
-                    onOpenPlaylist = { id -> nav.navigate(Routes.playlist(id)) },
+                    onClose = requestClose,
+                    onSwipeClose = onClosed,
+                    onOpenLyrics = { onPageChange(SheetPage.Lyrics) },
+                    onOpenQueue = { onPageChange(SheetPage.Queue) },
                 )
-            }
-            composable(Routes.MORE) {
-                MoreScreen(vm = vm)
-            }
-            composable(
-                Routes.PLAYER,
-                enterTransition = { sheetEnter },
-                exitTransition = { fadeOut(tween(250)) },
-                popEnterTransition = { fadeIn(tween(250)) },
-                popExitTransition = { sheetExit },
-            ) {
-                NowPlayingScreen(
+                SheetPage.Lyrics -> LyricsScreen(
                     vm = vm,
-                    onClose = { nav.popBackStack() },
-                    onOpenLyrics = { nav.navigate(Routes.LYRICS) },
-                    onOpenQueue = { nav.navigate(Routes.QUEUE) },
+                    onClose = { onPageChange(SheetPage.Player) },
                 )
-            }
-            composable(
-                Routes.LYRICS,
-                enterTransition = { sheetEnter },
-                exitTransition = { fadeOut(tween(250)) },
-                popEnterTransition = { fadeIn(tween(250)) },
-                popExitTransition = { sheetExit },
-            ) {
-                LyricsScreen(vm = vm, onClose = { nav.popBackStack() })
-            }
-            composable(
-                Routes.QUEUE,
-                enterTransition = { sheetEnter },
-                exitTransition = { fadeOut(tween(250)) },
-                popEnterTransition = { fadeIn(tween(250)) },
-                popExitTransition = { sheetExit },
-            ) {
-                QueueScreen(vm = vm, onClose = { nav.popBackStack() })
-            }
-            composable(
-                Routes.PLAYLIST,
-                arguments = listOf(navArgument("playlistId") { type = NavType.LongType }),
-                enterTransition = { sheetEnter },
-                exitTransition = { fadeOut(tween(250)) },
-                popEnterTransition = { fadeIn(tween(250)) },
-                popExitTransition = { sheetExit },
-            ) { entry ->
-                PlaylistDetailScreen(
+                SheetPage.Queue -> QueueScreen(
                     vm = vm,
-                    playlistId = entry.arguments?.getLong("playlistId") ?: -1L,
-                    onClose = { nav.popBackStack() },
-                    onOpenPlayer = { nav.navigate(Routes.PLAYER) },
+                    onClose = { onPageChange(SheetPage.Player) },
                 )
             }
         }
