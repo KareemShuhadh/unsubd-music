@@ -62,13 +62,27 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        /** "Title · Artist" on one line — bold bone title, dimmer artist. */
+        fun combinedTitle(title: String, artist: String): CharSequence {
+            val t = title.ifEmpty { "UNSUBD" }
+            val s = android.text.SpannableString(
+                if (artist.isEmpty()) t else "$t · $artist"
+            )
+            s.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                0, t.length, 0)
+            if (artist.isNotEmpty()) {
+                s.setSpan(android.text.style.ForegroundColorSpan(0xFFB9B49B.toInt()),
+                    t.length + 3, s.length, 0)
+            }
+            return s
+        }
+
         private fun buildViews(context: Context, layout: Int): RemoteViews {
             val views = RemoteViews(context.packageName, layout)
             val np = WidgetStore.nowPlaying(context)
 
-            views.setTextViewText(R.id.widget_title, np.title.ifEmpty { "UNSUBD" })
-            views.setTextViewText(R.id.widget_artist,
-                np.artist.ifEmpty { "Not playing" })
+            // both widgets: one line "Title · Artist" above the buttons
+            views.setTextViewText(R.id.widget_title, combinedTitle(np.title, np.artist))
             views.setImageViewResource(
                 R.id.widget_toggle,
                 if (np.playing) R.drawable.ic_widget_pause
@@ -103,6 +117,7 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_cover, openApp)
             views.setOnClickPendingIntent(R.id.widget_texts, openApp)
+            views.setOnClickPendingIntent(R.id.widget_title, openApp)
 
             views.setOnClickPendingIntent(R.id.widget_toggle,
                 actionIntent(context, ACTION_TOGGLE, 1))
@@ -139,7 +154,7 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
             }.getOrNull()
         }
 
-        /** Rounds the two left corners so the cover matches the widget shape. */
+        /** Rounds the two left corners so the flush cover matches the widget shape. */
         private fun roundLeftCorners(src: Bitmap, radius: Float): Bitmap {
             val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(out)
