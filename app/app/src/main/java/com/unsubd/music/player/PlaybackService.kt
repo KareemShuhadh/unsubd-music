@@ -1,5 +1,7 @@
 package com.unsubd.music.player
 
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -15,6 +17,17 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this).build()
+        // Audio focus: duck (lower volume) when navigation/apps speak,
+        // pause on full focus loss, resume afterwards — like Spotify/YTMusic.
+        player.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            /* handleAudioFocus = */ true,
+        )
+        // pause when headphones are unplugged
+        player.setHandleAudioBecomingNoisy(true)
         player.addListener(widgetSync)
         mediaSession = MediaSession.Builder(this, player).build()
     }

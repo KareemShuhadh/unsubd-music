@@ -41,12 +41,16 @@ fun Cover(
     corner: Dp = 12.dp,
 ) {
     val context = LocalContext.current
-    val art by produceState<Bitmap?>(
-        initialValue = song?.let { ArtworkLoader.cached(it.id) },
-        song?.id,
-    ) {
-        val s = song ?: return@produceState
-        if (value == null) value = ArtworkLoader.load(context, s)
+    // produceState keeps its old value when the key changes — so we must
+    // overwrite it from the NEW song inside the producer, otherwise the
+    // previous song's cover sticks around forever.
+    val art by produceState<Bitmap?>(initialValue = null, song?.id) {
+        val s = song
+        if (s == null) {
+            value = null
+            return@produceState
+        }
+        value = ArtworkLoader.cached(s.id) ?: ArtworkLoader.load(context, s)
     }
 
     val sizing = if (size != null) Modifier.size(size) else Modifier
