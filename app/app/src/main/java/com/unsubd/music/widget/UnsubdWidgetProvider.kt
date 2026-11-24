@@ -23,10 +23,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Home-screen widgets (big 4x2 and slim 4x1).
+ * Home-screen widget (slim 4x1, see [UnsubdWidgetSmallProvider]).
  *
- * The widgets are dumb RemoteViews; [PlaybackService] pushes a refresh on
- * every track / play-state change, so they stay in sync even when the app
+ * The widget is a dumb RemoteViews; [PlaybackService] pushes a refresh on
+ * every track / play-state change, so it stays in sync even when the app
  * UI is closed. Buttons send commands back through a MediaController —
  * which also wakes the service if it is dead — and the last queue is
  * persisted so "play" still works after a full restart.
@@ -48,17 +48,11 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
 
         fun renderAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
-            listOf(
-                ComponentName(context, UnsubdWidgetProvider::class.java)
-                    to R.layout.widget_player,
-                ComponentName(context, UnsubdWidgetSmallProvider::class.java)
-                    to R.layout.widget_player_small,
-            ).forEach { (component, layout) ->
-                val ids = mgr.getAppWidgetIds(component)
-                if (ids.isNotEmpty()) {
-                    val views = buildViews(context, layout)
-                    ids.forEach { mgr.updateAppWidget(it, views) }
-                }
+            val component = ComponentName(context, UnsubdWidgetSmallProvider::class.java)
+            val ids = mgr.getAppWidgetIds(component)
+            if (ids.isNotEmpty()) {
+                val views = buildViews(context, R.layout.widget_player_small)
+                ids.forEach { mgr.updateAppWidget(it, views) }
             }
         }
 
@@ -134,7 +128,7 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
             PendingIntent.getBroadcast(
                 context, req,
                 Intent(action)
-                    .setComponent(ComponentName(context, UnsubdWidgetProvider::class.java)),
+                    .setComponent(ComponentName(context, UnsubdWidgetSmallProvider::class.java)),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
@@ -201,12 +195,8 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
     }
 }
 
-/** Slim 4x1 variant — rendering and actions are shared with the big one. */
-class UnsubdWidgetSmallProvider : AppWidgetProvider() {
-    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
-        UnsubdWidgetProvider.renderAll(context)
-    }
-}
+/** Slim 4x1 widget — the only home-screen widget; logic lives in the base class. */
+class UnsubdWidgetSmallProvider : UnsubdWidgetProvider()
 
 /** Persisted widget + queue state, so playback survives process death. */
 object WidgetStore {

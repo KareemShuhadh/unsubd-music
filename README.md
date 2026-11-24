@@ -23,7 +23,7 @@ Built because the big streaming apps got too heavy. UNSUBD plays the music files
 - **Lyrics view** — plain lyrics, or line-by-line highlight synced to playback when a synced `.lrc` exists
 - **Playlists & Favorites** — create playlists, heart songs from anywhere (including the widget)
 - **Queue** — reorder, remove, "up next" at a glance
-- **Home-screen widgets** — two sizes (4×2 and 4×1): cover, song · artist, play/pause, skip, and a favorite button; they keep working and stay in sync even when the app is closed
+- **Home-screen widget** — slim 4×1 with cover, song · artist, play/pause, skip, and a favorite button; it keeps working and stays in sync even when the app is closed
 - **Plays nice with the system** — ducks the music when navigation speaks, pauses for calls and when you unplug headphones, resumes afterwards (Media3 audio focus)
 - **Background playback** — notification controls, sleep timer, queue survives a full restart
 

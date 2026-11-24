@@ -23,25 +23,13 @@ class WidgetPreviewActivity : Activity() {
             setBackgroundColor(Color.BLACK)
         }
 
-        // ---- big 4x2 widget preview ----
-        val big = layoutInflater.inflate(R.layout.widget_player, null)
-        fill(big, "Yumain O Leila", "Jadal")
-        val bigParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, dp(110)
-        ).apply {
-            topMargin = dp(48)
-            leftMargin = dp(16)
-            rightMargin = dp(16)
-        }
-        root.addView(big, bigParams)
-
-        // ---- small 4x1 widget preview ----
+        // ---- small 4x1 widget preview (the only widget) ----
         val small = layoutInflater.inflate(R.layout.widget_player_small, null)
         fill(small, "Yumain O Leila", "Jadal")
         val smallParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, dp(62)
         ).apply {
-            topMargin = dp(48) + dp(110) + dp(24)
+            topMargin = dp(48)
             leftMargin = dp(16)
             rightMargin = dp(16)
         }
