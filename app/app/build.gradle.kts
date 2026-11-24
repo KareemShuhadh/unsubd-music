@@ -12,8 +12,8 @@ android {
         applicationId = "com.unsubd.music"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 19
+        versionName = "1.19"
     }
 
     buildFeatures {

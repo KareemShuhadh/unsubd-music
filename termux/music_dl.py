@@ -15,7 +15,7 @@ Paste a link (YouTube / YouTube Music) and this script will:
      (synced .lrc when available, plain text otherwise).
 
 Batch safety: by default it downloads 2 songs, then rests 60 seconds
-(--batch / --cooldown) so a long list does not look like a bot attack.
+(--batch / --cooldown) so a long list stays gentle on the servers.
 
 The song always comes first: if cover or lyrics fail, the download
 still succeeds - you just get a note about what is missing.

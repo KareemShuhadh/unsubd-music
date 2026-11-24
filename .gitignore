@@ -20,3 +20,14 @@ __pycache__/
 # ---- misc ----
 *.log
 .DS_Store
+
+# ---- personal (never commit) ----
+downloader/links.txt
+downloader/songs_list.md
+
+# ---- Android Studio / signing ----
+.idea/
+*.iml
+*.keystore
+*.jks
+captures/
