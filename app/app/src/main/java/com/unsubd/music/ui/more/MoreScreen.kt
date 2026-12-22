@@ -2,6 +2,8 @@ package com.unsubd.music.ui.more
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Nightlight
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.unsubd.music.MainViewModel
 import com.unsubd.music.data.MusicFolderStore
+import com.unsubd.music.overlay.OverlayService
 import com.unsubd.music.player.PlayerController
 import com.unsubd.music.ui.theme.Bone
 import com.unsubd.music.ui.theme.Faint
@@ -84,11 +88,19 @@ fun MoreScreen(vm: MainViewModel) {
         }
     }
 
+    var overlayOn by remember { mutableStateOf(OverlayService.isRunning) }
+
     val rows = listOf(
         MoreRow(
             Icons.Rounded.Folder, "Music folder",
             folderLabel?.let { "only songs in: $it" } ?: "Music + Download (default)",
             "folder",
+        ),
+        MoreRow(
+            Icons.Rounded.PictureInPictureAlt, "Floating player",
+            if (overlayOn) "on — tap to hide"
+            else "music controls over any app (Waze, Maps…)",
+            "floating",
         ),
         MoreRow(Icons.Rounded.Download, "Downloads", "listen offline", "downloads"),
         MoreRow(Icons.Rounded.Equalizer, "Equalizer", "sound your way", "equalizer"),
@@ -147,6 +159,23 @@ fun MoreScreen(vm: MainViewModel) {
                                 "folder" ->
                                     if (folderStore.isSet) dialog = "folderopts"
                                     else folderPicker.launch(null)
+                                "floating" -> {
+                                    if (OverlayService.isRunning) {
+                                        OverlayService.stop(context)
+                                        overlayOn = false
+                                    } else if (Settings.canDrawOverlays(context)) {
+                                        OverlayService.start(context)
+                                        overlayOn = true
+                                    } else {
+                                        context.startActivity(
+                                            Intent(
+                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                Uri.parse("package:${context.packageName}"),
+                                            )
+                                        )
+                                        dialog = "overlayperm"
+                                    }
+                                }
                                 else -> dialog = row.action
                             }
                         }
@@ -222,6 +251,13 @@ fun MoreScreen(vm: MainViewModel) {
         "noeq" -> InfoDialog(
             title = "Equalizer",
             text = "No system equalizer was found on this device.",
+            onDismiss = { dialog = null },
+        )
+        "overlayperm" -> InfoDialog(
+            title = "Floating player",
+            text = "Allow UNSUBD to \"display over other apps\" on the screen " +
+                "that just opened, then come back and tap Floating player again. " +
+                "Needed once — Android's rule for every floating app.",
             onDismiss = { dialog = null },
         )
     }
