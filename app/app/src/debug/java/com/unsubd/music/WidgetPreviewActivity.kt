@@ -40,7 +40,8 @@ class WidgetPreviewActivity : Activity() {
 
     private fun fill(view: View, title: String, artist: String) {
         view.findViewById<TextView>(R.id.widget_title)?.text =
-            com.unsubd.music.widget.UnsubdWidgetProvider.combinedTitle(title, artist)
+            com.unsubd.music.widget.UnsubdWidgetProvider.combinedTitle(
+                title, artist, 0xFFB9B49B.toInt())
         view.findViewById<ImageView>(R.id.widget_cover)
             ?.setImageBitmap(roundLeft(fakeCover()))
     }

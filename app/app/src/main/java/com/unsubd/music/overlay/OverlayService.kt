@@ -25,6 +25,7 @@ import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -33,6 +34,8 @@ import com.unsubd.music.MainActivity
 import com.unsubd.music.R
 import com.unsubd.music.data.PlaylistStore
 import com.unsubd.music.player.PlaybackService
+import com.unsubd.music.ui.theme.AppTheme
+import com.unsubd.music.ui.theme.ThemeStore
 import kotlin.math.abs
 
 /**
@@ -69,6 +72,13 @@ class OverlayService : Service() {
     private var bubble: View? = null
     private var controller: MediaController? = null
 
+    /** Repaints the floating views live when the user switches theme. */
+    private val themeListener =
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            bar?.let { applyTheme(it) }
+            bubble?.let { applyBubbleTheme(it) }
+        }
+
     /** latest render data, so switching bar⇄bubble repaints instantly */
     private var lastCover: Bitmap? = null
 
@@ -80,6 +90,7 @@ class OverlayService : Service() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         startForegroundWithType()
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
+        ThemeStore.prefs(this).registerOnSharedPreferenceChangeListener(themeListener)
         showBar()
         connectController()
     }
@@ -91,10 +102,48 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        ThemeStore.prefs(this).unregisterOnSharedPreferenceChangeListener(themeListener)
         removeViews()
         controller?.release()
         controller = null
         super.onDestroy()
+    }
+
+    // ---------------------------------------------------------- theming
+
+    /** Paints an inflated bar view with the current theme colors. */
+    private fun applyTheme(v: View) {
+        val t: AppTheme = ThemeStore.get(this)
+        val accent = t.accent.toArgb()
+        val accentDim = darken(accent, 0.72f)
+        v.findViewById<View>(R.id.overlay_root).background =
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(t.surface.toArgb())
+                cornerRadius = 28 * resources.displayMetrics.density
+            }
+        v.findViewById<TextView>(R.id.overlay_title).setTextColor(t.text.toArgb())
+        v.findViewById<ImageButton>(R.id.overlay_toggle).setColorFilter(accent)
+        v.findViewById<ImageButton>(R.id.overlay_next).setColorFilter(accentDim)
+        v.findViewById<ImageButton>(R.id.overlay_prev).setColorFilter(accentDim)
+        v.findViewById<ImageButton>(R.id.overlay_heart).setColorFilter(accentDim)
+        v.findViewById<ImageView>(R.id.overlay_close).setColorFilter(accentDim)
+    }
+
+    private fun applyBubbleTheme(v: View) {
+        val t: AppTheme = ThemeStore.get(this)
+        v.findViewById<View>(R.id.overlay_bubble_root).background =
+            android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(t.surface.toArgb())
+            }
+    }
+
+    private fun darken(color: Int, factor: Float): Int {
+        val a = android.graphics.Color.alpha(color)
+        val r = (android.graphics.Color.red(color) * factor).toInt()
+        val g = (android.graphics.Color.green(color) * factor).toInt()
+        val b = (android.graphics.Color.blue(color) * factor).toInt()
+        return android.graphics.Color.argb(a, r, g, b)
     }
 
     // ---------------------------------------------------------- foreground
@@ -182,6 +231,7 @@ class OverlayService : Service() {
         makeDraggable(v.findViewById(R.id.overlay_title), v, lp) {
             showBubble()
         }
+        applyTheme(v)
         render(v)
     }
 
@@ -192,6 +242,7 @@ class OverlayService : Service() {
         val lp = params()
         wm.addView(v, lp)
         bubble = v
+        applyBubbleTheme(v)
         makeDraggable(v.findViewById(R.id.overlay_bubble_root), v, lp) {
             showBar()
         }

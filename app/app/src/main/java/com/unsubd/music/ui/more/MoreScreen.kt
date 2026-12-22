@@ -6,7 +6,9 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,16 +19,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Nightlight
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -49,11 +53,16 @@ import com.unsubd.music.MainViewModel
 import com.unsubd.music.data.MusicFolderStore
 import com.unsubd.music.overlay.OverlayService
 import com.unsubd.music.player.PlayerController
+import com.unsubd.music.ui.theme.AppTheme
 import com.unsubd.music.ui.theme.Bone
 import com.unsubd.music.ui.theme.Faint
 import com.unsubd.music.ui.theme.OliveSurface
 import com.unsubd.music.ui.theme.Subtle
 import com.unsubd.music.ui.theme.TextWarm
+import com.unsubd.music.ui.theme.ThemeState
+import com.unsubd.music.ui.theme.ThemeStore
+import com.unsubd.music.ui.theme.Themes
+import com.unsubd.music.widget.UnsubdWidgetProvider
 
 private data class MoreRow(
     val icon: ImageVector,
@@ -109,7 +118,11 @@ fun MoreScreen(vm: MainViewModel) {
             playerState.sleepTimerMinutesLeft?.let { "stops in $it min" } ?: "stop music later",
             "sleep",
         ),
-        MoreRow(Icons.Rounded.Settings, "Settings", "theme, gestures, quality", "settings"),
+        MoreRow(
+            Icons.Rounded.Palette, "Theme",
+            "${ThemeState.current.label} — app, widget & floating player",
+            "theme",
+        ),
         MoreRow(Icons.Rounded.Info, "About", "version 1.0", "about"),
     )
 
@@ -242,10 +255,13 @@ fun MoreScreen(vm: MainViewModel) {
             text = "Couldn't use that folder. Pick a folder from internal storage or the SD card.",
             onDismiss = { dialog = null },
         )
-        "settings" -> InfoDialog(
-            title = "Settings",
-            text = "Theme and gesture settings are coming in the next update. " +
-                "The olive & bone theme is built in.",
+        "theme" -> ThemePickerDialog(
+            current = ThemeState.current,
+            onPick = {
+                ThemeStore.set(context, it)
+                UnsubdWidgetProvider.renderAll(context)
+                dialog = null
+            },
             onDismiss = { dialog = null },
         )
         "noeq" -> InfoDialog(
@@ -312,6 +328,60 @@ private fun InfoDialog(title: String, text: String, onDismiss: () -> Unit) {
         text = { Text(text, color = Subtle) },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("OK", color = Bone) }
+        },
+    )
+}
+
+@Composable
+private fun ThemePickerDialog(
+    current: AppTheme,
+    onPick: (AppTheme) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = OliveSurface,
+        title = { Text("Theme", color = TextWarm, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Themes.list.forEach { theme ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(theme) }
+                            .padding(vertical = 10.dp),
+                    ) {
+                        // swatch: surface circle with an accent dot
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .background(theme.surface, CircleShape),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(12.dp)
+                                    .background(theme.accent, CircleShape)
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            theme.label,
+                            color = TextWarm, fontSize = 16.sp,
+                            fontWeight = if (theme.id == current.id)
+                                FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (theme.id == current.id) {
+                            Icon(Icons.Rounded.Check, null, tint = Bone)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close", color = Bone) }
         },
     )
 }

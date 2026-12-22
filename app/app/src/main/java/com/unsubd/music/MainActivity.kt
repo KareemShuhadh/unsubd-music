@@ -9,12 +9,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.unsubd.music.ui.AppRoot
+import com.unsubd.music.ui.theme.ThemeState
+import com.unsubd.music.ui.theme.ThemeStore
 import com.unsubd.music.ui.theme.UNSUBDTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ThemeState.current = ThemeStore.get(this)
         setContent {
             UNSUBDTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
