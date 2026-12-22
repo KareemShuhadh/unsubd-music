@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -19,6 +20,8 @@ import com.unsubd.music.MainActivity
 import com.unsubd.music.R
 import com.unsubd.music.data.PlaylistStore
 import com.unsubd.music.player.PlaybackService
+import com.unsubd.music.ui.theme.AppTheme
+import com.unsubd.music.ui.theme.ThemeStore
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -56,8 +59,8 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /** "Title · Artist" on one line — bold bone title, dimmer artist. */
-        fun combinedTitle(title: String, artist: String): CharSequence {
+        /** "Title · Artist" on one line — bold title, dimmer artist. */
+        fun combinedTitle(title: String, artist: String, subtleColor: Int): CharSequence {
             val t = title.ifEmpty { "UNSUBD" }
             val s = android.text.SpannableString(
                 if (artist.isEmpty()) t else "$t · $artist"
@@ -65,7 +68,7 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
             s.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
                 0, t.length, 0)
             if (artist.isNotEmpty()) {
-                s.setSpan(android.text.style.ForegroundColorSpan(0xFFB9B49B.toInt()),
+                s.setSpan(android.text.style.ForegroundColorSpan(subtleColor),
                     t.length + 3, s.length, 0)
             }
             return s
@@ -74,9 +77,20 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
         private fun buildViews(context: Context, layout: Int): RemoteViews {
             val views = RemoteViews(context.packageName, layout)
             val np = WidgetStore.nowPlaying(context)
+            val theme = ThemeStore.get(context)
+            val accent = theme.accent.toArgb()
+            val accentDim = darken(accent, 0.72f)
 
-            // both widgets: one line "Title · Artist" above the buttons
-            views.setTextViewText(R.id.widget_title, combinedTitle(np.title, np.artist))
+            // theme-painted rounded background + text/icon colors
+            views.setImageViewBitmap(R.id.widget_bg_img,
+                roundedRect(theme.surface.toArgb(), 680, 180, 65f))
+            views.setTextColor(R.id.widget_title, theme.text.toArgb())
+            views.setTextViewText(R.id.widget_title,
+                combinedTitle(np.title, np.artist, theme.subtle.toArgb()))
+            listOf(R.id.widget_prev, R.id.widget_next, R.id.widget_heart).forEach {
+                views.setInt(it, "setColorFilter", accentDim)
+            }
+            views.setInt(R.id.widget_toggle, "setColorFilter", accent)
             views.setImageViewResource(
                 R.id.widget_toggle,
                 if (np.playing) R.drawable.ic_widget_pause
@@ -97,8 +111,8 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
             if (cover != null) {
                 views.setImageViewBitmap(R.id.widget_cover, cover)
             } else {
-                views.setImageViewResource(R.id.widget_cover,
-                    R.drawable.ic_launcher_foreground)
+                views.setImageViewBitmap(R.id.widget_cover,
+                    placeholderCover(context, theme))
             }
 
             // tapping the cover or the texts opens the app
@@ -146,6 +160,43 @@ open class UnsubdWidgetProvider : AppWidgetProvider() {
                     roundLeftCorners(square, size / 4f)
                 }
             }.getOrNull()
+        }
+
+        /** No-cover tile: darkened surface + the note icon in the theme accent. */
+        private fun placeholderCover(context: Context, theme: AppTheme): Bitmap {
+            val size = 192
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            canvas.drawColor(darken(theme.surface.toArgb(), 0.78f))
+            ContextCompat.getDrawable(context, R.drawable.ic_launcher_foreground)
+                ?.let { d ->
+                    d.setTint(theme.accent.toArgb())
+                    val inset = size / 4
+                    d.setBounds(inset, inset, size - inset, size - inset)
+                    d.draw(canvas)
+                }
+            return roundLeftCorners(bmp, size / 4f)
+        }
+
+        /** Solid rounded rect used as the widget background image. */
+        private fun roundedRect(color: Int, w: Int, h: Int, radius: Float): Bitmap {
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(out)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            paint.color = color
+            canvas.drawRoundRect(
+                android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat()),
+                radius, radius, paint)
+            return out
+        }
+
+        /** Multiplies RGB channels by [factor] — for secondary/placeholder tones. */
+        private fun darken(color: Int, factor: Float): Int {
+            val a = android.graphics.Color.alpha(color)
+            val r = (android.graphics.Color.red(color) * factor).toInt()
+            val g = (android.graphics.Color.green(color) * factor).toInt()
+            val b = (android.graphics.Color.blue(color) * factor).toInt()
+            return android.graphics.Color.argb(a, r, g, b)
         }
 
         /** Rounds the two left corners so the flush cover matches the widget shape. */
