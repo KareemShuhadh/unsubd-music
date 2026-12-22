@@ -1,4 +1,4 @@
-# UNSUBD 🫒
+# UNSUBD 
 
 A simple, offline-first **Android music player** for your own files — olive `#4F5330` & bone `#EEE7D7` by default, with 6 switchable themes — plus a companion Python downloader that grabs songs with their **real cover art** and **synced lyrics**.
 
