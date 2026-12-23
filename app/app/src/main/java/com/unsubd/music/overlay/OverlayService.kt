@@ -36,6 +36,7 @@ import com.unsubd.music.data.PlaylistStore
 import com.unsubd.music.player.PlaybackService
 import com.unsubd.music.ui.theme.AppTheme
 import com.unsubd.music.ui.theme.ThemeStore
+import com.unsubd.music.widget.WidgetBridge
 import kotlin.math.abs
 
 /**
@@ -210,7 +211,9 @@ class OverlayService : Service() {
 
         v.findViewById<View>(R.id.overlay_close).setOnClickListener { stopSelf() }
         v.findViewById<ImageButton>(R.id.overlay_toggle).setOnClickListener {
-            controller?.let { c -> if (c.isPlaying) c.pause() else c.play() }
+            // WidgetBridge handles the cold start: restores the queue or,
+            // if nothing was ever played, starts the whole library.
+            WidgetBridge.toggle(this)
         }
         v.findViewById<ImageButton>(R.id.overlay_next).setOnClickListener {
             controller?.seekToNextMediaItem()

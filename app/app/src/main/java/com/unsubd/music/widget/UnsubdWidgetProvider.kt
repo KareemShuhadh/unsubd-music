@@ -18,10 +18,14 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.unsubd.music.MainActivity
 import com.unsubd.music.R
+import com.unsubd.music.data.ArtworkLoader
+import com.unsubd.music.data.LibraryRepository
 import com.unsubd.music.data.PlaylistStore
 import com.unsubd.music.player.PlaybackService
 import com.unsubd.music.ui.theme.AppTheme
 import com.unsubd.music.ui.theme.ThemeStore
+import java.util.concurrent.Executors
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -330,10 +334,11 @@ object WidgetStore {
 object WidgetBridge {
 
     private var controller: MediaController? = null
+    private val io = Executors.newSingleThreadExecutor()
 
     fun toggle(context: Context) = withController(context) { c ->
-        if (c.mediaItemCount == 0) restore(c, context)
-        if (c.isPlaying) c.pause() else c.play()
+        if (c.mediaItemCount == 0) restoreOrPlayLibrary(c, context)
+        else if (c.isPlaying) c.pause() else c.play()
     }
 
     fun next(context: Context) = withController(context) { c ->
@@ -366,6 +371,47 @@ object WidgetBridge {
             pos.coerceAtLeast(0L),
         )
         c.prepare()
+    }
+
+    /**
+     * Cold start with an empty player: restore the last queue if we have one,
+     * otherwise — never played anything yet — just play the whole library.
+     */
+    private fun restoreOrPlayLibrary(c: MediaController, context: Context) {
+        val (items, _, _) = WidgetStore.queue(context)
+        if (items.isNotEmpty()) {
+            restore(c, context)
+            c.play()
+            return
+        }
+        io.execute {
+            val songs = runBlocking {
+                LibraryRepository(context.applicationContext).loadSongs()
+            }
+            if (songs.isEmpty()) return@execute
+            val app = context.applicationContext
+            val mediaItems = songs.map { s ->
+                MediaItem.Builder()
+                    .setMediaId(s.id.toString())
+                    .setUri(s.contentUri)
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(s.title)
+                            .setArtist(s.artist)
+                            .setAlbumTitle(s.album)
+                            .setArtworkUri(ArtworkLoader.artUriFor(app, s.id))
+                            .build())
+                    .build()
+            }
+            ContextCompat.getMainExecutor(context).execute {
+                // another tap may have filled the player meanwhile
+                if (c.mediaItemCount == 0) {
+                    c.setMediaItems(mediaItems, 0, 0L)
+                    c.prepare()
+                    c.play()
+                }
+            }
+        }
     }
 
     private fun withController(context: Context, block: (MediaController) -> Unit) {
