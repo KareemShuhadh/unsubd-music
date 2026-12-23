@@ -8,4 +8,9 @@
     <color name="text">#FFFAF9F2</color>
     <color name="subtle">#FFCBCCB8</color>
     <color name="faint">#FF92947A</color>
+    <color name="icon_bg_midnight">#1B2A4A</color>
+    <color name="icon_bg_sunset">#4A2A1B</color>
+    <color name="icon_bg_forest">#1E3D2B</color>
+    <color name="icon_bg_rose">#47202F</color>
+    <color name="icon_bg_mono">#1C1C1C</color>
 </resources>

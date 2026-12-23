@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Music note, theme accent (adaptive icon foreground) -->
+    <path
+        android:fillColor="#F5A8C0"
+        android:pathData="M70,30 L70,68.5 A10.5,10.5 0 1 1 64,59.4 L64,40 L48,44 L48,74.5 A10.5,10.5 0 1 1 42,65.4 L42,36 Z" />
+</vector>

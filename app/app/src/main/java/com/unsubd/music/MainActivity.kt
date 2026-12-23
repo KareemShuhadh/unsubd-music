@@ -18,6 +18,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         ThemeState.current = ThemeStore.get(this)
+        // heal the launcher icon if the app was killed mid-switch
+        ThemeStore.applyLauncherIcon(this, ThemeState.current)
         setContent {
             UNSUBDTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
