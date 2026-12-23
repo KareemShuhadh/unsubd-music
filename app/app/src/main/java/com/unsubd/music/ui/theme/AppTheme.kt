@@ -1,7 +1,9 @@
 package com.unsubd.music.ui.theme
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -118,5 +120,25 @@ object ThemeStore {
     fun set(context: Context, theme: AppTheme) {
         prefs(context).edit().putString(KEY_ID, theme.id).apply()
         ThemeState.current = theme
+        applyLauncherIcon(context, theme)
+    }
+
+    /**
+     * Points the launcher at the alias whose icon matches [theme] — exactly
+     * one of the manifest's Launcher* aliases is enabled at any time.
+     */
+    fun applyLauncherIcon(context: Context, theme: AppTheme) {
+        val pm = context.packageManager
+        Themes.list.forEach { t ->
+            val suffix = t.id.replaceFirstChar { it.uppercase() }
+            val cn = ComponentName(context, "com.unsubd.music.Launcher$suffix")
+            pm.setComponentEnabledSetting(
+                cn,
+                if (t.id == theme.id)
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
     }
 }
