@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
@@ -45,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.unsubd.music.MainViewModel
+import com.unsubd.music.data.HomeServerMonitor
 import com.unsubd.music.data.Song
 import com.unsubd.music.player.PlayerController
 import com.unsubd.music.ui.components.Cover
@@ -219,11 +222,13 @@ private fun SongsTab(
                 it.album.contains(query, true)
         }
     }
+    val serverReachable by HomeServerMonitor.reachable.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
         itemsIndexed(filtered, key = { _, s -> s.id }) { _, song ->
             SongRow(
                 song = song,
                 playing = song.id == playingId,
+                serverOffline = song.isRemote && serverReachable == false,
                 onClick = {
                     PlayerController.playQueue(filtered, filtered.indexOf(song))
                     onOpenPlayer()
@@ -240,12 +245,15 @@ fun SongRow(
     playing: Boolean,
     onClick: () -> Unit,
     onAddToPlaylist: (() -> Unit)? = null,
+    /** Remote song whose server is unreachable right now — shown dimmed. */
+    serverOffline: Boolean = false,
 ) {
     var menuOpen by remember(song.id) { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (serverOffline) 0.45f else 1f)
             .clickable(onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 8.dp),
     ) {
@@ -281,6 +289,15 @@ fun SongRow(
                     )
                 }
             }
+        }
+        if (song.isRemote) {
+            Icon(
+                Icons.Rounded.Cloud, "from home server",
+                tint = if (serverOffline) Faint else Bone,
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .size(16.dp),
+            )
         }
         Text(song.durationText, color = Faint, fontSize = 13.sp)
         Box {

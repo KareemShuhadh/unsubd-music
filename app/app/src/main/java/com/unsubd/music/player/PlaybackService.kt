@@ -68,6 +68,17 @@ class PlaybackService : MediaLibraryService() {
             )
             if (interesting) syncWidget(player)
         }
+
+        /** A remote song failed over the network → alert the server monitor. */
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            val scheme = mediaSession?.player?.currentMediaItem
+                ?.localConfiguration?.uri?.scheme
+            if (scheme == "http" || scheme == "https") {
+                com.unsubd.music.data.HomeServerMonitor.onPlaybackNetworkError(
+                    this@PlaybackService
+                )
+            }
+        }
     }
 
     private fun syncWidget(player: Player) {
@@ -151,7 +162,10 @@ class PlaybackService : MediaLibraryService() {
                     .setTitle(s.title)
                     .setArtist(s.artist)
                     .setAlbumTitle(s.album)
-                    .setArtworkUri(ArtworkLoader.artUriFor(this@PlaybackService, s.id))
+                    .setArtworkUri(
+                        ArtworkLoader.artUriFor(this@PlaybackService, s.id)
+                            ?: s.coverUrl?.let(android.net.Uri::parse)
+                    )
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
                     .build()

@@ -83,6 +83,9 @@ object PlayerController {
                     durationMs = 0L,
                     contentUri = mi.localConfiguration?.uri ?: android.net.Uri.EMPTY,
                     path = null,
+                    // restored queues keep remote songs recognizable
+                    isRemote = mi.localConfiguration?.uri?.scheme
+                        ?.startsWith("http") == true,
                 )
             }
         }
@@ -132,7 +135,10 @@ object PlayerController {
                         .setTitle(s.title)
                         .setArtist(s.artist)
                         .setAlbumTitle(s.album)
-                        .setArtworkUri(app?.let { ArtworkLoader.artUriFor(it, s.id) })
+                        .setArtworkUri(
+                            app?.let { ArtworkLoader.artUriFor(it, s.id) }
+                                ?: s.coverUrl?.let(android.net.Uri::parse)
+                        )
                         .build()
                 )
                 .build()

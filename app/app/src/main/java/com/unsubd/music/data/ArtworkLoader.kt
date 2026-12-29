@@ -58,6 +58,8 @@ object ArtworkLoader {
     suspend fun prewarm(context: Context, songs: List<Song>) =
         withContext(Dispatchers.IO) {
             songs.forEach { s ->
+                // remote covers load lazily on first display, not in bulk
+                if (s.isRemote) return@forEach
                 if (s.id !in noArt && !pathCache.containsKey(s.id) &&
                     !fileFor(context, s.id).exists()
                 ) {
@@ -81,14 +83,31 @@ object ArtworkLoader {
             file.delete() // corrupt cache entry — re-extract below
         }
 
-        val retriever = MediaMetadataRetriever()
-        val bytes = try {
-            retriever.setDataSource(context, song.contentUri)
-            retriever.embeddedPicture
-        } catch (_: Exception) {
-            null
-        } finally {
-            runCatching { retriever.release() }
+        val bytes = if (song.isRemote) {
+            // remote cover: download the image the server extracted for us
+            song.coverUrl?.let { url ->
+                runCatching {
+                    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 6000
+                    conn.readTimeout = 6000
+                    try {
+                        if (conn.responseCode == 200) conn.inputStream.use { it.readBytes() }
+                        else null
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrNull()
+            }
+        } else {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, song.contentUri)
+                retriever.embeddedPicture
+            } catch (_: Exception) {
+                null
+            } finally {
+                runCatching { retriever.release() }
+            }
         }
 
         if (bytes == null) {

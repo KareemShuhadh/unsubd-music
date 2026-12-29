@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.unsubd.music.data.ArtworkLoader
+import com.unsubd.music.data.HomeServerClient
+import com.unsubd.music.data.HomeServerMonitor
 import com.unsubd.music.data.LibraryRepository
 import com.unsubd.music.data.Playlist
 import com.unsubd.music.data.PlaylistStore
@@ -51,17 +53,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (started) return
         started = true
         PlayerController.connect(getApplication())
+        HomeServerMonitor.sync(getApplication())
         refresh()
+        // self-heal: when the server comes back, remote songs rejoin the
+        // library on their own instead of waiting for a manual refresh
+        viewModelScope.launch {
+            var wasDown = false
+            HomeServerMonitor.reachable.collect { r ->
+                when (r) {
+                    false -> wasDown = true
+                    true -> if (wasDown) {
+                        wasDown = false
+                        refresh()
+                    }
+                    else -> {}
+                }
+            }
+        }
     }
 
     fun refresh() {
         viewModelScope.launch {
             _loading.value = true
-            val loaded = repo.loadSongs()
-            _songs.value = loaded
+            val local = repo.loadSongs()
+            // home-server songs join the same list; null = unreachable right now
+            val remote = HomeServerClient.from(getApplication())
+                ?.let { runCatching { it.songs() }.getOrNull() }
+                ?: emptyList()
+            _songs.value = (local + remote).sortedBy { it.title.lowercase() }
             _loading.value = false
-            // extract each file's own embedded cover in the background
-            ArtworkLoader.prewarm(getApplication(), loaded)
+            // extract each local file's own embedded cover in the background
+            ArtworkLoader.prewarm(getApplication(), local)
         }
     }
 

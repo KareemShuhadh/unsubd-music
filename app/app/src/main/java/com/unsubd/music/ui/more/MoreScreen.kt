@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Folder
@@ -38,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.unsubd.music.MainViewModel
+import com.unsubd.music.data.HomeServerMonitor
+import com.unsubd.music.data.HomeServerStore
 import com.unsubd.music.data.MusicFolderStore
 import com.unsubd.music.overlay.OverlayService
 import com.unsubd.music.player.PlayerController
@@ -99,12 +103,28 @@ fun MoreScreen(vm: MainViewModel) {
 
     var overlayOn by remember { mutableStateOf(OverlayService.isRunning) }
 
+    val serverStore = remember { HomeServerStore.get(context) }
+    val serverReachable by HomeServerMonitor.reachable.collectAsStateWithLifecycle()
+    var serverRowTick by remember { mutableIntStateOf(0) } // bump to refresh subtitle
+    // computed directly in composition (not remembered) so the row always
+    // reflects the live connection state after any recomposition
+    val serverSubtitle = run {
+        serverRowTick // tracked: re-read the store after the dialog saves
+        when {
+            !serverStore.isActive -> "stream from your own server (Tailscale)"
+            serverReachable == true -> "connected — ${serverStore.label}"
+            serverReachable == false -> "unreachable — local songs keep playing"
+            else -> "connecting…"
+        }
+    }
+
     val rows = listOf(
         MoreRow(
             Icons.Rounded.Folder, "Music folder",
             folderLabel?.let { "only songs in: $it" } ?: "Music + Download (default)",
             "folder",
         ),
+        MoreRow(Icons.Rounded.Cloud, "Home server", serverSubtitle, "server"),
         MoreRow(
             Icons.Rounded.PictureInPictureAlt, "Floating player",
             if (overlayOn) "on — tap to hide"
@@ -207,6 +227,13 @@ fun MoreScreen(vm: MainViewModel) {
     }
 
     when (dialog) {
+        "server" -> HomeServerDialog(
+            onSaved = {
+                serverRowTick++          // refresh the row subtitle
+                vm.refresh()             // merge/unmerge server songs
+            },
+            onDismiss = { dialog = null },
+        )
         "sleep" -> SleepTimerDialog(
             current = playerState.sleepTimerMinutesLeft,
             onPick = { PlayerController.setSleepTimer(it); dialog = null },

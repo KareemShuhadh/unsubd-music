@@ -11,6 +11,10 @@ data class Song(
     val durationMs: Long,
     val contentUri: Uri,
     val path: String?,
+    /** True when the song lives on the home server, not on this device. */
+    val isRemote: Boolean = false,
+    /** Direct URL of the embedded cover on the server (remote songs only). */
+    val coverUrl: String? = null,
 ) {
     val durationText: String
         get() {
