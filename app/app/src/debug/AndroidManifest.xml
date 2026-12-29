@@ -4,5 +4,17 @@
         <activity
             android:name=".WidgetPreviewActivity"
             android:exported="false" />
+
+        <!-- Debug-only trigger for StatusNotifier testing via adb broadcast.
+             Never present in release builds. -->
+        <receiver
+            android:name=".StatusNotifierDebugReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.unsubd.music.debug.TEST_SERVER_LOST" />
+                <action android:name="com.unsubd.music.debug.TEST_SERVER_BACK" />
+                <action android:name="com.unsubd.music.debug.TEST_SERVER_DISMISS" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
