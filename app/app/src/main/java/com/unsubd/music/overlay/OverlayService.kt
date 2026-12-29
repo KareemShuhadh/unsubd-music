@@ -103,6 +103,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        mainHandler.removeCallbacksAndMessages(null)
         ThemeStore.prefs(this).unregisterOnSharedPreferenceChangeListener(themeListener)
         removeViews()
         controller?.release()
@@ -292,6 +293,13 @@ class OverlayService : Service() {
 
     // ---------------------------------------------------------- player sync
 
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun repaint() {
+        bar?.let { render(it) }
+        refreshBubbleCover()
+    }
+
     private fun connectController() {
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
@@ -300,12 +308,16 @@ class OverlayService : Service() {
                 controller = future.get().also { c ->
                     c.addListener(object : Player.Listener {
                         override fun onEvents(player: Player, events: Player.Events) {
-                            bar?.let { render(it) }
-                            refreshBubbleCover()
+                            repaint()
                         }
                     })
-                    bar?.let { render(it) }
-                    refreshBubbleCover()
+                    repaint()
+                    // A freshly connected controller needs a beat to mirror the
+                    // session's state (current song, play/pause). Without these
+                    // delayed repaints the bar shows a stale "nothing playing"
+                    // look until the first user interaction.
+                    mainHandler.postDelayed({ repaint() }, 300)
+                    mainHandler.postDelayed({ repaint() }, 1000)
                 }
             }
         }, ContextCompat.getMainExecutor(this))
